@@ -1,0 +1,21 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python bytecode & cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# IDE & OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated reports and local scan history database
+reports/recon_history.db
+reports/output/*.html
+reports/output/*.json
+reports/output/*.md
+!reports/output/.gitkeep

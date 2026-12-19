@@ -1,0 +1,6 @@
+# Example target list for multi-target batch scanning (-l / --list)
+# Lines starting with '#' and blank lines are ignored.
+# Only include systems you own or have explicit written permission to test.
+
+http://127.0.0.1:8000
+https://example.com

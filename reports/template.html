@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Audit Report - {{ scan.get("target", {}).get("url", "Target") }}</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #0f4c81;
+      --primary-soft: #e8f1f8;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --info: #1d4ed8;
+      --info-bg: #dbeafe;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .header {
+      background: linear-gradient(135deg, #0f4c81, #1e3a5f);
+      color: #ffffff;
+      padding: 24px 28px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .header h1 {
+      margin: 0 0 8px 0;
+      font-size: 24px;
+    }
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 14px;
+      opacity: 0.95;
+    }
+    .disclaimer {
+      margin-top: 14px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.14);
+      border-left: 4px solid #fbbf24;
+      border-radius: 4px;
+      font-size: 12.5px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+    }
+    .stat-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .stat-value {
+      font-size: 26px;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok, .grade-A, .grade-B { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn, .badge-Medium, .grade-C, .grade-Incomplete { background: var(--warn-bg); color: var(--warn); }
+    .badge-bad, .badge-High, .grade-D, .grade-F { background: var(--bad-bg); color: var(--bad); }
+    .badge-info, .badge-Info, .badge-Low { background: var(--info-bg); color: var(--info); }
+    .grade-pill {
+      display: inline-block;
+      padding: 2px 14px;
+      border-radius: 999px;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    details.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    details.card summary {
+      cursor: pointer;
+      padding: 14px 18px;
+      font-weight: 700;
+      font-size: 16px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-bottom: 1px solid var(--border);
+      list-style: none;
+    }
+    details.card:not([open]) summary {
+      border-bottom: none;
+    }
+    .card-body {
+      padding: 16px 18px;
+    }
+
+    .notice {
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      margin: 0;
+    }
+    .notice-skip { background: var(--warn-bg); color: var(--warn); }
+    .notice-err { background: var(--bad-bg); color: var(--bad); }
+    .notice-ok { background: var(--ok-bg); color: var(--ok); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      word-break: break-word;
+    }
+    th {
+      background: #f9fafb;
+      font-weight: 600;
+      color: #374151;
+    }
+    tr:last-child td { border-bottom: none; }
+    code {
+      background: #f3f4f6;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12.5px;
+    }
+    .sub-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .sub-chip {
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-family: Consolas, Monaco, monospace;
+    }
+    h3 {
+      margin: 14px 0 6px 0;
+      font-size: 14px;
+      color: #374151;
+    }
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 24px;
+    }
+
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      details.card { break-inside: avoid; border: 1px solid #ccc; }
+      .header { background: #0f4c81 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  {% set score_data = scan.get("score_summary", {}) %}
+  {% set dns_data = scan.get("dns_whois", {}) %}
+  {% set ssl_data = scan.get("ssl_check", {}) %}
+  {% set sub_data = scan.get("subdomains", {}) %}
+  {% set port_data = scan.get("port_scan", {}) %}
+  {% set http_data = scan.get("http_audit", {}) %}
+  {% set deep_data = scan.get("http_deep_audit", {}) %}
+  {% set dir_data = scan.get("dir_enum", {}) %}
+  {% set target = scan.get("target", {}) %}
+
+  {% set open_ports = port_data.get("open_ports", []) %}
+  {% set sec_headers = http_data.get("security_headers", {}) %}
+  {% set missing_headers_ns = namespace(count=0) %}
+  {% for hname, hinfo in sec_headers.items() %}
+    {% if not hinfo.get("present") and hinfo.get("severity") != "Info" %}
+      {% set missing_headers_ns.count = missing_headers_ns.count + 1 %}
+    {% endif %}
+  {% endfor %}
+
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <h1>Automated Web Recon &amp; Security Audit Tool</h1>
+      <div class="header-meta">
+        <span><strong>Target:</strong> {{ target.get("url", "N/A") }}</span>
+        <span><strong>Mode:</strong> {{ scan.get("mode", "N/A") }}</span>
+        <span><strong>Timestamp:</strong> {{ scan.get("timestamp", "N/A") }}</span>
+      </div>
+      <div class="disclaimer">
+        <strong>Authorized &amp; Educational Use Only:</strong> Generated strictly for educational review and authorized security testing on systems owned by or explicitly permitted to the tester.
+      </div>
+    </div>
+
+    <!-- Executive Summary Cards -->
+    {% if score_data.get("incomplete") or score_data.get("score") is none %}
+      <p class="notice notice-skip" style="margin-bottom: 16px;">
+        <strong>Incomplete Audit:</strong> {{ score_data.get("incomplete_reason", "Primary HTTP header audit failed; score cannot be certified.") }}
+      </p>
+    {% endif %}
+    <div class="summary-grid">
+      <div class="stat-card">
+        <div class="stat-label">Security Score</div>
+        <div class="stat-value">
+          {% if score_data.get("score") is none %}
+            N/A
+          {% else %}
+            {{ score_data.get("score") }}/100
+          {% endif %}
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Letter Grade</div>
+        <div class="stat-value">
+          <span class="grade-pill grade-{{ score_data.get('grade', 'Incomplete') }}">{{ score_data.get("grade", "Incomplete") }}</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Risk Level</div>
+        <div class="stat-value">{{ score_data.get("risk_level", "Unknown") }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Open Ports</div>
+        <div class="stat-value">{{ open_ports | length }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Missing Headers</div>
+        <div class="stat-value">{{ missing_headers_ns.count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Issues</div>
+        <div class="stat-value">{{ score_data.get("total_issues", 0) }}</div>
+      </div>
+    </div>
+
+    <!-- Score Deductions & Remediation -->
+    <details class="card" open>
+      <summary>Score Deductions &amp; Remediation</summary>
+      <div class="card-body">
+        {% set deductions = score_data.get("deductions", []) %}
+        {% if deductions %}
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Issue</th>
+              <th>Severity</th>
+              <th>Penalty</th>
+              <th>Remediation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in deductions %}
+            <tr>
+              <td><strong>{{ d.get("category", "") }}</strong></td>
+              <td>{{ d.get("issue", "") }}</td>
+              <td><span class="badge badge-{{ d.get('severity', 'Info') }}">{{ d.get("severity", "Info") }}</span></td>
+              <td>-{{ d.get("penalty", 0) }}</td>
+              <td>{{ d.get("remediation", "") }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <p class="notice notice-ok">No security score deductions recorded.</p>
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- DNS & WHOIS -->
+    <details class="card" open>
+      <summary>DNS &amp; WHOIS Lookup</summary>
+      <div class="card-body">
+        {% if dns_data.get("status") == "skipped" %}
+          <p class="notice notice-skip">Skipped: {{ dns_data.get("reason", "N/A") }} (IP: {{ dns_data.get("ip_addresses", []) | join(", ") }})</p>
+        {% else %}
+          <h3>Resolved IPs</h3>
+          <p><code>{{ dns_data.get("ip_addresses", []) | join(", ") or "None" }}</code></p>
+          <h3>DNS Records</h3>
+          <table>
+            <thead>
+              <tr><th>Type</th><th>Values</th></tr>
+            </thead>
+            <tbody>
+              {% for rtype, rvals in dns_data.get("dns_records", {}).items() %}
+              <tr>
+                <td><strong>{{ rtype }}</strong></td>
+                <td>{% if rvals %}{{ rvals | join(", ") }}{% else %}<em>None</em>{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <h3>WHOIS Information</h3>
+          {% set whois = dns_data.get("whois", {}) %}
+          {% if whois.get("status") == "skipped" %}
+            <p class="notice notice-skip">{{ whois.get("reason", "Skipped") }}</p>
+          {% elif whois.get("error") %}
+            <p class="notice notice-err">{{ whois.get("error") }}</p>
+          {% else %}
+            <table>
+              <tbody>
+                <tr><th>Registrar</th><td>{{ whois.get("registrar", "N/A") }}</td></tr>
+                <tr><th>Creation Date</th><td>{{ whois.get("creation_date", "N/A") }}</td></tr>
+                <tr><th>Expiration Date</th><td>{{ whois.get("expiration_date", "N/A") }}</td></tr>
+                <tr><th>Domain Age (days)</th><td>{{ whois.get("domain_age_days", "N/A") }}</td></tr>
+              </tbody>
+            </table>
+          {% endif %}
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- SSL/TLS -->
+    <details class="card" open>
+      <summary>SSL/TLS Certificate Audit</summary>
+      <div class="card-body">
+        {% if ssl_data.get("status") == "skipped" %}
+          <p class="notice notice-skip">Skipped: {{ ssl_data.get("reason", "N/A") }}</p>
+        {% elif ssl_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ ssl_data.get("error", "SSL/TLS error") }} (Port: {{ ssl_data.get("port_checked", "N/A") }})</p>
+        {% else %}
+          <table>
+            <tbody>
+              <tr><th>Has SSL</th><td>{{ ssl_data.get("has_ssl", False) }}</td></tr>
+              <tr><th>Port Checked</th><td>{{ ssl_data.get("port_checked", "N/A") }}</td></tr>
+              <tr><th>TLS Version</th><td>{{ ssl_data.get("tls_version", "N/A") }}</td></tr>
+              <tr><th>Issuer</th><td>{{ ssl_data.get("issuer", "N/A") }}</td></tr>
+              <tr><th>Subject</th><td>{{ ssl_data.get("subject", "N/A") }}</td></tr>
+              <tr><th>Valid From</th><td>{{ ssl_data.get("valid_from", "N/A") }}</td></tr>
+              <tr><th>Valid Until</th><td>{{ ssl_data.get("valid_until", "N/A") }}</td></tr>
+              <tr><th>Days Remaining</th><td>{{ ssl_data.get("days_remaining", "N/A") }}</td></tr>
+              <tr><th>Expired</th><td>{{ ssl_data.get("is_expired", False) }}</td></tr>
+              <tr><th>Expiring Soon (&lt;30d)</th><td>{{ ssl_data.get("expiring_soon", False) }}</td></tr>
+            </tbody>
+          </table>
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- Passive Subdomains -->
+    <details class="card" open>
+      <summary>Passive Subdomain Discovery (crt.sh)</summary>
+      <div class="card-body">
+        {% if sub_data.get("status") == "skipped" %}
+          <p class="notice notice-skip">Skipped: {{ sub_data.get("reason", "N/A") }}</p>
+        {% elif sub_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ sub_data.get("error", "Error querying crt.sh") }}</p>
+        {% else %}
+          {% set subs = sub_data.get("subdomains", []) %}
+          <p><strong>Total Found:</strong> {{ sub_data.get("total_found", 0) }}{% if sub_data.get("truncated") %} (showing first {{ subs | length }}){% endif %}</p>
+          {% if subs %}
+            <div class="sub-grid">
+              {% for sub in subs %}
+                <span class="sub-chip">{{ sub }}</span>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p><em>No subdomains found in Certificate Transparency logs.</em></p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- TCP Open Ports -->
+    <details class="card" open>
+      <summary>TCP Open Ports &amp; Banners</summary>
+      <div class="card-body">
+        {% if port_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ port_data.get("error", "Port scan error") }}</p>
+        {% else %}
+          <p><strong>Scanned:</strong> {{ port_data.get("scanned_count", 0) }} ports in {{ port_data.get("duration_seconds", 0) }}s | <strong>Open:</strong> {{ open_ports | length }} | <strong>Risky:</strong> {{ port_data.get("risky_ports_count", 0) }}</p>
+          {% if open_ports %}
+          <table>
+            <thead>
+              <tr><th>Port</th><th>Service</th><th>Risk</th><th>Banner</th><th>Note</th></tr>
+            </thead>
+            <tbody>
+              {% for p in open_ports %}
+              <tr>
+                <td><code>{{ p.get("port") }}</code></td>
+                <td>{{ p.get("service", "Unknown") }}</td>
+                <td><span class="badge badge-{{ p.get('risk', 'Info') }}">{{ p.get("risk", "Info") }}</span></td>
+                <td><code>{{ p.get("banner", "N/A") }}</code></td>
+                <td>{{ p.get("note", "") }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <p><em>No open ports detected.</em></p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- HTTP Security Headers & Tech Stack -->
+    <details class="card" open>
+      <summary>HTTP Security Headers &amp; Tech-Stack</summary>
+      <div class="card-body">
+        {% if http_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ http_data.get("error", "HTTP audit error") }}</p>
+        {% else %}
+          <p><strong>Final URL:</strong> <code>{{ http_data.get("final_url", "N/A") }}</code> | <strong>Status:</strong> HTTP {{ http_data.get("status_code", "N/A") }}</p>
+          <table>
+            <thead>
+              <tr><th>Header</th><th>Present</th><th>Severity</th><th>Value / Remediation</th></tr>
+            </thead>
+            <tbody>
+              {% for hname, hinfo in sec_headers.items() %}
+              <tr>
+                <td><strong>{{ hname }}</strong></td>
+                <td>{% if hinfo.get("present") %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-bad">No</span>{% endif %}</td>
+                <td><span class="badge badge-{{ hinfo.get('severity', 'Info') }}">{{ hinfo.get("severity", "Info") }}</span></td>
+                <td>{% if hinfo.get("present") %}<code>{{ hinfo.get("value") }}</code>{% else %}{{ hinfo.get("remediation", "") }}{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <h3>Tech-Stack / Info Disclosure Headers</h3>
+          {% set tech = http_data.get("tech_stack", {}) %}
+          {% if tech %}
+          <table>
+            <thead><tr><th>Header</th><th>Value</th><th>Version Exposed</th></tr></thead>
+            <tbody>
+              {% for tname, tinfo in tech.items() %}
+              <tr>
+                <td><strong>{{ tname }}</strong></td>
+                <td><code>{{ tinfo.get("value", "") }}</code></td>
+                <td>{% if tinfo.get("version_exposed") %}<span class="badge badge-warn">Yes</span>{% else %}<span class="badge badge-ok">No</span>{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <p><em>No tech-stack disclosure headers returned.</em></p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- Deep HTTP & HTTPS Configuration Audit -->
+    <details class="card" open>
+      <summary>Deep HTTP &amp; HTTPS Configuration Audit</summary>
+      <div class="card-body">
+        {% if deep_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ deep_data.get("error", "Deep HTTP audit error") }}</p>
+        {% elif not deep_data %}
+          <p class="notice notice-skip">Deep HTTP &amp; HTTPS audit data not available.</p>
+        {% else %}
+          {% set rh = deep_data.get("redirect_hsts", {}) %}
+          {% set csp = deep_data.get("csp", {}) %}
+          {% set cors = deep_data.get("cors", {}) %}
+          {% set methods = deep_data.get("methods", {}) %}
+          {% set waf_cdn = deep_data.get("waf_cdn", []) %}
+          <table>
+            <thead>
+              <tr><th>Check</th><th>Status</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>HTTPS Redirect &amp; HSTS</strong></td>
+                <td>
+                  {% if not rh.get("redirect_checked") %}
+                    <span class="badge badge-info">Skipped (local)</span>
+                  {% elif rh.get("redirects_to_https") %}
+                    <span class="badge badge-ok">Redirects to HTTPS</span>
+                  {% else %}
+                    <span class="badge badge-bad">No Redirect</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if rh.get("redirect_checked") %}
+                    HTTP {{ rh.get("redirect_status", "N/A") }} &rarr; <code>{{ rh.get("redirect_location") or "N/A" }}</code>
+                  {% else %}
+                    Public targets only
+                  {% endif %}
+                  {% if rh.get("hsts_present") %}
+                    | HSTS <code>max-age={{ rh.get("hsts_max_age") }}</code>
+                    {% if rh.get("hsts_weak_max_age") %}(Weak &lt; 1y){% endif %}
+                    {% if rh.get("hsts_include_subdomains") %}, includeSubDomains{% endif %}
+                  {% endif %}
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Weak CSP Parser</strong></td>
+                <td>
+                  {% if not csp.get("present") %}
+                    <span class="badge badge-warn">Not Present</span>
+                  {% elif csp.get("findings") %}
+                    <span class="badge badge-warn">{{ csp.get("findings") | length }} issue(s)</span>
+                  {% else %}
+                    <span class="badge badge-ok">Strong</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if csp.get("findings") %}
+                    {% for item in csp.get("findings") %}
+                      <div><span class="badge badge-{{ item.get('severity', 'Low') }}">{{ item.get("severity") }}</span> {{ item.get("issue") }}</div>
+                    {% endfor %}
+                  {% elif not csp.get("present") %}
+                    No CSP header to parse.
+                  {% else %}
+                    No weak CSP directives detected.
+                  {% endif %}
+                </td>
+              </tr>
+              <tr>
+                <td><strong>CORS Check</strong></td>
+                <td><span class="badge badge-{{ cors.get('severity', 'Info') }}">{{ cors.get("severity", "Info") }}</span></td>
+                <td>{{ cors.get("issue", cors.get("error", "N/A")) }} (ACAO: <code>{{ cors.get("acao") or "None" }}</code>, ACAC: <code>{{ cors.get("acac", False) }}</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Allowed Methods (OPTIONS)</strong></td>
+                <td>
+                  {% if methods.get("risky_methods") %}
+                    <span class="badge badge-bad">Risky: {{ methods.get("risky_methods") | join(", ") }}</span>
+                  {% elif methods.get("status") == "error" %}
+                    <span class="badge badge-bad">Error</span>
+                  {% else %}
+                    <span class="badge badge-ok">OK</span>
+                  {% endif %}
+                </td>
+                <td><code>{{ methods.get("allowed_methods", []) | join(", ") or "Not advertised" }}</code></td>
+              </tr>
+              <tr>
+                <td><strong>Passive WAF / CDN</strong></td>
+                <td>
+                  {% if waf_cdn %}
+                    <span class="badge badge-ok">{{ waf_cdn | join(", ") }}</span>
+                  {% else %}
+                    <span class="badge badge-info">None detected</span>
+                  {% endif %}
+                </td>
+                <td>Identified passively from response headers and cookie names.</td>
+              </tr>
+            </tbody>
+          </table>
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- Cookie Audit -->
+    <details class="card" open>
+      <summary>Cookie Security Audit</summary>
+      <div class="card-body">
+        {% set cookies = http_data.get("cookies", []) %}
+        {% if cookies %}
+        <table>
+          <thead>
+            <tr><th>Cookie Name</th><th>HttpOnly</th><th>Secure</th><th>SameSite</th><th>Missing Flags</th></tr>
+          </thead>
+          <tbody>
+            {% for c in cookies %}
+            <tr>
+              <td><strong>{{ c.get("name", "") }}</strong></td>
+              <td>{{ "Yes" if c.get("httponly") else "No" }}</td>
+              <td>{{ "Yes" if c.get("secure") else "No" }}</td>
+              <td>{{ "Yes" if c.get("samesite") else "No" }}</td>
+              <td>{{ c.get("missing_flags", []) | join(", ") or "None" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <p><em>No Set-Cookie headers returned by the server.</em></p>
+        {% endif %}
+      </div>
+    </details>
+
+    <!-- Directory Enumeration -->
+    <details class="card" open>
+      <summary>Directory / Path Enumeration</summary>
+      <div class="card-body">
+        {% if dir_data.get("status") == "error" %}
+          <p class="notice notice-err">{{ dir_data.get("error", "Directory scan error") }}</p>
+        {% else %}
+          <p>
+            <strong>Checked:</strong> {{ dir_data.get("checked_count", 0) }} paths in {{ dir_data.get("duration_seconds", 0) }}s |
+            <strong>Soft-404 Detected:</strong> {{ dir_data.get("soft_404_detected", False) }}
+          </p>
+          {% set disallow = dir_data.get("robots_disallow", []) %}
+          {% if disallow %}
+            <h3>robots.txt Disallow Entries</h3>
+            <div class="sub-grid">
+              {% for entry in disallow %}
+                <span class="sub-chip">{{ entry }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% set findings = dir_data.get("findings", []) %}
+          {% if findings %}
+          <table>
+            <thead><tr><th>Status</th><th>Path</th><th>Length (bytes)</th><th>URL</th></tr></thead>
+            <tbody>
+              {% for f in findings %}
+              <tr>
+                <td><strong>{{ f.get("status_code") }}</strong></td>
+                <td><code>{{ f.get("path", "") }}</code></td>
+                <td>{{ f.get("content_length", 0) }}</td>
+                <td><code>{{ f.get("url", "") }}</code></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <p><em>No notable paths found.</em></p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </details>
+
+    <div class="footer">
+      Generated by Automated Web Recon &amp; Security Audit Tool &bull; Offline self-contained HTML report
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Example out-of-scope exclusion list (--exclude)
+# Supports exact hostnames/IPs and wildcard subdomain rules (*.domain.com).
+
+*.outofscope.example.com
+# admin.example.com
+# 10.0.0.5
